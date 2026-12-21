@@ -147,6 +147,7 @@ fun GoalDetailScreen(
     goalType: GoalDetailType,
     state: WinterArcUiState,
     viewModel: MainViewModel,
+    onActiveGoalChanged: (GoalDetailType) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -180,48 +181,33 @@ fun GoalDetailScreen(
     val monthTitleFmt = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US) }
     val intFormat = remember { NumberFormat.getIntegerInstance(Locale.US) }
 
-    val totalArcDays = WinterArcConstants.TOTAL_DAYS
-    val selectedPageIndex = (state.currentDayNumber - 1).coerceIn(0, totalArcDays - 1)
-    val pagerState = rememberPagerState(
-        initialPage = selectedPageIndex,
-        pageCount = { totalArcDays }
+    val allGoals = GoalDetailType.entries
+    val initialGoalPage = remember(goalType) { allGoals.indexOf(goalType).coerceAtLeast(0) }
+    val goalPagerState = rememberPagerState(
+        initialPage = initialGoalPage,
+        pageCount = { allGoals.size }
     )
-    val currentSelectedDate by rememberUpdatedState(state.selectedDate)
-    var programmaticTargetPage by remember { mutableStateOf<Int?>(null) }
+    val activeGoalType = allGoals[goalPagerState.currentPage]
+    val currentOnActiveGoalChanged by rememberUpdatedState(onActiveGoalChanged)
 
-    LaunchedEffect(selectedPageIndex) {
-        if (!pagerState.isScrollInProgress && pagerState.currentPage != selectedPageIndex) {
-            programmaticTargetPage = selectedPageIndex
-            pagerState.scrollToPage(selectedPageIndex)
-            programmaticTargetPage = null
-        }
-    }
-
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.settledPage }
+    LaunchedEffect(goalPagerState) {
+        snapshotFlow { goalPagerState.currentPage }
             .distinctUntilChanged()
             .collect { page ->
-                if (programmaticTargetPage == null) {
-                    val targetDate = WinterArcConstants.START_DATE.plusDays(page.toLong())
-                    if (targetDate != currentSelectedDate) {
-                        viewModel.selectDate(targetDate)
-                    }
-                }
+                currentOnActiveGoalChanged(allGoals[page])
             }
     }
 
-    // All 101-day timeline points for scrollable Week / Month chart
-    val allArcPoints = remember(state.allDailyLogs, goalType, state.settings.examModeEnabled, themeAccent) {
-        buildAllArcPoints(
-            goalType = goalType,
-            allLogs = state.allDailyLogs,
-            fallbackExamMode = state.settings.examModeEnabled,
-            accent = themeAccent
-        )
+    val totalArcDays = WinterArcConstants.TOTAL_DAYS
+    val selectedPageIndex = (state.currentDayNumber - 1).coerceIn(0, totalArcDays - 1)
+    val arcDates = remember {
+        generateSequence(WinterArcConstants.START_DATE) {
+            if (it.isBefore(WinterArcConstants.GOAL_DATE)) it.plusDays(1) else null
+        }.toList()
     }
 
     val timelineListState = rememberLazyListState(
-        initialFirstVisibleItemIndex = (selectedPageIndex - 3).coerceIn(0, (allArcPoints.size - 1).coerceAtLeast(0))
+        initialFirstVisibleItemIndex = (selectedPageIndex - 3).coerceIn(0, (arcDates.size - 1).coerceAtLeast(0))
     )
 
     // Scroll timeline cleanly when switching into Week/Month or stepping selectedDate
@@ -230,13 +216,13 @@ fun GoalDetailScreen(
             val weekStart = state.selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                 .coerceIn(WinterArcConstants.START_DATE, WinterArcConstants.GOAL_DATE)
             val idx = ChronoUnit.DAYS.between(WinterArcConstants.START_DATE, weekStart).toInt()
-                .coerceIn(0, (allArcPoints.size - 1).coerceAtLeast(0))
+                .coerceIn(0, (arcDates.size - 1).coerceAtLeast(0))
             timelineListState.animateScrollToItem(idx)
         } else if (timeframe == GoalDetailTimeframe.MONTH) {
             val monthStart = YearMonth.from(state.selectedDate).atDay(1)
                 .coerceIn(WinterArcConstants.START_DATE, WinterArcConstants.GOAL_DATE)
             val idx = ChronoUnit.DAYS.between(WinterArcConstants.START_DATE, monthStart).toInt()
-                .coerceIn(0, (allArcPoints.size - 1).coerceAtLeast(0))
+                .coerceIn(0, (arcDates.size - 1).coerceAtLeast(0))
             timelineListState.animateScrollToItem(idx)
         }
     }
@@ -245,7 +231,7 @@ fun GoalDetailScreen(
     val visibleRangeDates by remember(timeframe) {
         derivedStateOf {
             val visibleInfo = timelineListState.layoutInfo.visibleItemsInfo
-            if (visibleInfo.isEmpty() || allArcPoints.isEmpty()) {
+            if (visibleInfo.isEmpty() || arcDates.isEmpty()) {
                 if (timeframe == GoalDetailTimeframe.WEEK) {
                     val ws = state.selectedDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
                     ws to ws.plusDays(6)
@@ -253,8 +239,8 @@ fun GoalDetailScreen(
                     state.selectedDate to state.selectedDate
                 }
             } else if (timeframe == GoalDetailTimeframe.WEEK) {
-                val firstIdx = visibleInfo.first().index.coerceIn(0, allArcPoints.lastIndex)
-                val visStart = allArcPoints[firstIdx].date
+                val firstIdx = visibleInfo.first().index.coerceIn(0, arcDates.lastIndex)
+                val visStart = arcDates[firstIdx]
                 val visEnd = visStart.plusDays(6).coerceAtMost(WinterArcConstants.GOAL_DATE)
                 val clampedStart = if (ChronoUnit.DAYS.between(visStart, visEnd) < 6) {
                     visEnd.minusDays(6).coerceAtLeast(WinterArcConstants.START_DATE)
@@ -263,9 +249,9 @@ fun GoalDetailScreen(
                 }
                 clampedStart to visEnd
             } else {
-                val firstIdx = visibleInfo.first().index.coerceIn(0, allArcPoints.lastIndex)
-                val lastIdx = visibleInfo.last().index.coerceIn(firstIdx, allArcPoints.lastIndex)
-                allArcPoints[firstIdx].date to allArcPoints[lastIdx].date
+                val firstIdx = visibleInfo.first().index.coerceIn(0, arcDates.lastIndex)
+                val lastIdx = visibleInfo.last().index.coerceIn(firstIdx, arcDates.lastIndex)
+                arcDates[firstIdx] to arcDates[lastIdx]
             }
         }
     }
@@ -339,11 +325,23 @@ fun GoalDetailScreen(
                                 letterSpacing = 1.2.sp
                             )
                             Text(
-                                text = goalType.title,
+                                text = activeGoalType.title,
                                 color = WinterArcColors.TextPrimary,
                                 fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold
                             )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                allGoals.forEachIndexed { idx, _ ->
+                                    val isCurrent = idx == goalPagerState.currentPage
+                                    Box(
+                                        modifier = Modifier
+                                            .size(width = if (isCurrent) 14.dp else 5.dp, height = 4.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isCurrent) themeAccent else WinterArcColors.Border)
+                                    )
+                                }
+                            }
                         }
                     }
 
@@ -371,8 +369,8 @@ fun GoalDetailScreen(
                 ) {
                     val rangeLabel = when (timeframe) {
                         GoalDetailTimeframe.DAY -> {
-                            val d = WinterArcConstants.START_DATE.plusDays(pagerState.currentPage.toLong())
-                            "${d.format(shortRangeFmt).uppercase(Locale.US)} · DAY ${pagerState.currentPage + 1}"
+                            val d = state.selectedDate
+                            "${d.format(shortRangeFmt).uppercase(Locale.US)} · DAY ${state.currentDayNumber}"
                         }
                         GoalDetailTimeframe.WEEK -> {
                             val (visStart, visEnd) = visibleRangeDates
@@ -510,134 +508,135 @@ fun GoalDetailScreen(
                 }
             }
 
-            if (timeframe == GoalDetailTimeframe.DAY) {
-                HorizontalPager(
-                    state = pagerState,
-                    beyondViewportPageCount = 0,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                ) { page ->
-                    val pageDate = WinterArcConstants.START_DATE.plusDays(page.toLong())
-                    if (pageDate != state.selectedDate) {
-                        Box(modifier = Modifier.fillMaxSize())
-                    } else {
-                        DayHeroDetailBody(
-                            goalType = goalType,
-                            state = state,
-                            viewModel = viewModel,
-                            themeAccent = themeAccent,
-                            themeOnAccent = themeOnAccent,
-                            intFormat = intFormat,
-                            dateFormatter = dateFormatter
+            HorizontalPager(
+                state = goalPagerState,
+                beyondViewportPageCount = 1,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+            ) { goalPage ->
+                val pageGoalType = allGoals[goalPage]
+                if (timeframe == GoalDetailTimeframe.DAY) {
+                    DayHeroDetailBody(
+                        goalType = pageGoalType,
+                        state = state,
+                        viewModel = viewModel,
+                        themeAccent = themeAccent,
+                        themeOnAccent = themeOnAccent,
+                        intFormat = intFormat,
+                        dateFormatter = dateFormatter
+                    )
+                } else {
+                    val allArcPoints = remember(state.allDailyLogs, pageGoalType, state.settings.examModeEnabled, themeAccent) {
+                        buildAllArcPoints(
+                            goalType = pageGoalType,
+                            allLogs = state.allDailyLogs,
+                            fallbackExamMode = state.settings.examModeEnabled,
+                            accent = themeAccent
                         )
                     }
-                }
-            } else {
-                // Week / Month Horizontally Scrollable Graph + Stats + Inspected Day Card (tap bar = inspect only)
-                val (visStart, visEnd) = visibleRangeDates
-                val activePeriodPoints = remember(allArcPoints, timeframe, visStart, visEnd) {
-                    if (timeframe == GoalDetailTimeframe.WEEK) {
-                        allArcPoints.filter { !it.date.isBefore(visStart) && !it.date.isAfter(visEnd) }
-                    } else {
-                        val ym = YearMonth.from(visStart.plusDays(ChronoUnit.DAYS.between(visStart, visEnd) / 2))
-                        allArcPoints.filter { YearMonth.from(it.date) == ym }
+                    // Week / Month Horizontally Scrollable Graph + Stats + Inspected Day Card (tap bar = inspect only)
+                    val (visStart, visEnd) = visibleRangeDates
+                    val activePeriodPoints = remember(allArcPoints, timeframe, visStart, visEnd) {
+                        if (timeframe == GoalDetailTimeframe.WEEK) {
+                            allArcPoints.filter { !it.date.isBefore(visStart) && !it.date.isAfter(visEnd) }
+                        } else {
+                            val ym = YearMonth.from(visStart.plusDays(ChronoUnit.DAYS.between(visStart, visEnd) / 2))
+                            allArcPoints.filter { YearMonth.from(it.date) == ym }
+                        }
                     }
-                }
-                val nonZero = activePeriodPoints.filter { it.value > 0.0 }
-                val periodAvg = if (nonZero.isNotEmpty()) nonZero.map { it.value }.average() else 0.0
-                val hitCount = activePeriodPoints.count { it.hit }
-                val periodTotal = activePeriodPoints.size.coerceAtLeast(1)
-                val bestVal = activePeriodPoints.maxOfOrNull { it.value } ?: 0.0
+                    val nonZero = activePeriodPoints.filter { it.value > 0.0 }
+                    val periodAvg = if (nonZero.isNotEmpty()) nonZero.map { it.value }.average() else 0.0
+                    val hitCount = activePeriodPoints.count { it.hit }
+                    val periodTotal = activePeriodPoints.size.coerceAtLeast(1)
+                    val bestVal = activePeriodPoints.maxOfOrNull { it.value } ?: 0.0
 
-                LazyColumn(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 72.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        ArcCard(
-                            litVariant = LitCardVariant.DEFAULT,
-                            borderColor = WinterArcColors.Border,
-                            cornerRadius = 24.dp,
-                            contentPadding = 16.dp
-                        ) {
-                            val inspectedPoint = allArcPoints.firstOrNull { it.date == inspectedDate }
-                            if (inspectedPoint != null) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = inspectedPoint.date.format(shortRangeFmt).uppercase(Locale.US),
-                                        color = WinterArcColors.TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.8.sp
-                                    )
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = inspectedPoint.barColor.copy(alpha = 0.16f),
-                                        border = BorderStroke(1.dp, inspectedPoint.barColor.copy(alpha = 0.55f))
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 72.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        item {
+                            ArcCard(
+                                litVariant = LitCardVariant.DEFAULT,
+                                borderColor = WinterArcColors.Border,
+                                cornerRadius = 24.dp,
+                                contentPadding = 16.dp
+                            ) {
+                                val inspectedPoint = allArcPoints.firstOrNull { it.date == inspectedDate }
+                                if (inspectedPoint != null) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = formatGoalMetricValue(goalType, inspectedPoint.value, intFormat),
-                                            color = inspectedPoint.barColor,
+                                            text = inspectedPoint.date.format(shortRangeFmt).uppercase(Locale.US),
+                                            color = WinterArcColors.TextSecondary,
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.Bold,
-                                            style = TextStyle(fontFeatureSettings = "tnum"),
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                            letterSpacing = 0.8.sp
                                         )
+                                        Surface(
+                                            shape = RoundedCornerShape(999.dp),
+                                            color = inspectedPoint.barColor.copy(alpha = 0.16f),
+                                            border = BorderStroke(1.dp, inspectedPoint.barColor.copy(alpha = 0.55f))
+                                        ) {
+                                            Text(
+                                                text = formatGoalMetricValue(pageGoalType, inspectedPoint.value, intFormat),
+                                                color = inspectedPoint.barColor,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.Bold,
+                                                style = TextStyle(fontFeatureSettings = "tnum"),
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                                            )
+                                        }
                                     }
+                                    Spacer(modifier = Modifier.height(12.dp))
                                 }
-                                Spacer(modifier = Modifier.height(12.dp))
+
+                                ScrollableGoalTimelineChart(
+                                    points = allArcPoints,
+                                    listState = timelineListState,
+                                    inspectedDate = inspectedDate,
+                                    targetLineValue = inspectedPoint?.target ?: defaultTargetForGoal(pageGoalType, examMode),
+                                    accentColor = themeAccent,
+                                    isMonthView = timeframe == GoalDetailTimeframe.MONTH,
+                                    onInspectDate = { inspectedDate = it }
+                                )
                             }
-
-                            ScrollableGoalTimelineChart(
-                                points = allArcPoints,
-                                listState = timelineListState,
-                                inspectedDate = inspectedDate,
-                                targetLineValue = inspectedPoint?.target ?: defaultTargetForGoal(goalType, examMode),
-                                accentColor = themeAccent,
-                                isMonthView = timeframe == GoalDetailTimeframe.MONTH,
-                                onInspectDate = { inspectedDate = it }
-                            )
                         }
-                    }
 
-                    // 3 Summary Stats Tiles
-                    item {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            DetailStatTile(
-                                label = "AVERAGE",
-                                value = formatGoalMetricValue(goalType, periodAvg, intFormat),
-                                accent = themeAccent,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailStatTile(
-                                label = "HIT RATE",
-                                value = "$hitCount / $periodTotal",
-                                accent = themeAccent,
-                                modifier = Modifier.weight(1f)
-                            )
-                            DetailStatTile(
-                                label = if (goalType == GoalDetailType.CALORIES) "STREAK" else "BEST",
-                                value = if (goalType == GoalDetailType.CALORIES) {
-                                    "${state.streakDays}d"
-                                } else {
-                                    formatGoalMetricValue(goalType, bestVal, intFormat)
-                                },
-                                accent = themeAccent,
-                                modifier = Modifier.weight(1f)
-                            )
+                        // 3 Summary Stats Tiles
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                DetailStatTile(
+                                    label = "AVERAGE",
+                                    value = formatGoalMetricValue(pageGoalType, periodAvg, intFormat),
+                                    accent = themeAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DetailStatTile(
+                                    label = "HIT RATE",
+                                    value = "$hitCount / $periodTotal",
+                                    accent = themeAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                DetailStatTile(
+                                    label = if (pageGoalType == GoalDetailType.CALORIES) "STREAK" else "BEST",
+                                    value = if (pageGoalType == GoalDetailType.CALORIES) {
+                                        "${state.streakDays}d"
+                                    } else {
+                                        formatGoalMetricValue(pageGoalType, bestVal, intFormat)
+                                    },
+                                    accent = themeAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
-                    }
 
                     // Inspected Day Detail Card (updates on tap without jumping)
                     item {
@@ -645,13 +644,13 @@ fun GoalDetailScreen(
                             ?: DailyLogEntity(date = inspectedDate.toString(), isExamMode = state.settings.examModeEnabled)
                         val inspectedBreakdown = BodyMetricsCalculator.calculateWeeklyCoreBreakdown(state.allDailyLogs, inspectedDate)
                         val inspectedStatus = BodyMetricsCalculator.evaluateDailyTargets(inspectedLog)
-                        val noteKey = goalType.noteKey
+                        val noteKey = pageGoalType.noteKey
                         val savedNote = state.allGoalNotes.firstOrNull {
                             it.date == inspectedDate.toString() && it.goalType == noteKey
                         }?.note.orEmpty()
 
                         val summary = buildSelectedDaySummary(
-                            goalType = goalType,
+                            goalType = pageGoalType,
                             log = inspectedLog,
                             status = inspectedStatus,
                             coreBreakdown = inspectedBreakdown,
@@ -717,7 +716,7 @@ fun GoalDetailScreen(
                             Spacer(modifier = Modifier.height(12.dp))
 
                             InlineGoalLogAndNoteSection(
-                                goalType = goalType,
+                                goalType = pageGoalType,
                                 date = inspectedDate,
                                 log = inspectedLog,
                                 coreBreakdown = inspectedBreakdown,
@@ -732,6 +731,7 @@ fun GoalDetailScreen(
                     }
                 }
             }
+            }
         }
 
         // Directional Floating "Jump to Today" Pill
@@ -745,7 +745,7 @@ fun GoalDetailScreen(
                 inspectedDate = logicalToday
                 scope.launch {
                     val todayIdx = ChronoUnit.DAYS.between(WinterArcConstants.START_DATE, logicalToday).toInt()
-                        .coerceIn(0, (allArcPoints.size - 1).coerceAtLeast(0))
+                        .coerceIn(0, (arcDates.size - 1).coerceAtLeast(0))
                     timelineListState.animateScrollToItem((todayIdx - 3).coerceAtLeast(0))
                 }
             },

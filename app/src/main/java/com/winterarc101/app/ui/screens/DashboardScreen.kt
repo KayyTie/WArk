@@ -219,10 +219,11 @@ fun DashboardScreen(
     viewModel: MainViewModel,
     contentPadding: PaddingValues,
     hiddenGoalCard: GoalDetailType? = null,
+    sharedCardBounds: MutableMap<GoalDetailType, Rect>? = null,
     onOpenGoalDetail: (GoalDetailType, Rect?) -> Unit = { _, _ -> }
 ) {
     val haptics = LocalHapticFeedback.current
-    val cardBounds = remember { mutableStateMapOf<GoalDetailType, Rect>() }
+    val cardBounds = sharedCardBounds ?: remember { mutableStateMapOf<GoalDetailType, Rect>() }
     val log = state.selectedLog
     val status = state.selectedTargetStatus
     val examMode = log.isExamMode

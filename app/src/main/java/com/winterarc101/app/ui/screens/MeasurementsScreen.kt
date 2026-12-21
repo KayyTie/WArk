@@ -1,7 +1,10 @@
 package com.winterarc101.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -25,12 +28,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -47,19 +49,23 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -75,14 +81,14 @@ import com.winterarc101.app.ui.components.LitCardVariant
 import com.winterarc101.app.ui.components.StaggeredEntrance
 import com.winterarc101.app.ui.components.tactilePress
 import com.winterarc101.app.ui.theme.WinterArcColors
-import java.time.DayOfWeek
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -94,28 +100,52 @@ fun MeasurementsScreen(
     val latest = state.latestMeasurement
     val baseline = state.baselineMeasurement
     var showLogSheet by remember { mutableStateOf(false) }
-    var graphTimeframe by remember { mutableStateOf(BodyGraphTimeframe.MONTH) }
-    var graphAnchorDate by remember(state.todayDate) { mutableStateOf(state.todayDate) }
+    var graphTimeframe by remember { mutableStateOf(SharedGraphTimeframe.MONTH) }
+    val sharedBodyScrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
+
+    val examMode = state.settings.examModeEnabled
+    val themeAccent = if (examMode) Color(0xFFF87171) else WinterArcColors.Primary
+    val themeOnAccent = if (examMode) Color(0xFF3B0606) else WinterArcColors.OnPrimary
 
     val rangeDateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.US) }
-    val monthTitleFmt = remember { DateTimeFormatter.ofPattern("MMMM yyyy", Locale.US) }
+    val monthTitleFmt = remember { DateTimeFormatter.ofPattern("MMM yyyy", Locale.US) }
     val shortDateFmt = remember { DateTimeFormatter.ofPattern("M/d", Locale.US) }
-    val fullDateFmt = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US) }
+    val tapDateFmt = remember { DateTimeFormatter.ofPattern("MMM d", Locale.US) }
 
-    val (windowStart, windowEnd) = remember(graphTimeframe, graphAnchorDate) {
-        if (graphTimeframe == BodyGraphTimeframe.WEEK) {
-            val ws = graphAnchorDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-            ws to ws.plusDays(6)
-        } else {
-            val ym = YearMonth.from(graphAnchorDate)
-            ym.atDay(1) to ym.atEndOfMonth()
-        }
+    val allMeasurementDates = remember(state.allMeasurements) {
+        state.allMeasurements
+            .mapNotNull { runCatching { LocalDate.parse(it.date) }.getOrNull() }
+            .distinct()
+            .sorted()
     }
-    val rangeLabel = remember(graphTimeframe, windowStart, windowEnd) {
-        if (graphTimeframe == BodyGraphTimeframe.WEEK) {
-            "${windowStart.format(rangeDateFmt).uppercase(Locale.US)} – ${windowEnd.format(rangeDateFmt).uppercase(Locale.US)}"
-        } else {
-            YearMonth.from(windowStart).format(monthTitleFmt).uppercase(Locale.US)
+    val pointSpacingDp = if (graphTimeframe == SharedGraphTimeframe.WEEK) 66.dp else 44.dp
+    val pointSpacingPx = with(density) { pointSpacingDp.toPx() }
+
+    LaunchedEffect(graphTimeframe, allMeasurementDates.size) {
+        sharedBodyScrollState.scrollTo(sharedBodyScrollState.maxValue)
+    }
+
+    val visibleRangeLabel by remember(allMeasurementDates, graphTimeframe, pointSpacingPx) {
+        derivedStateOf {
+            if (allMeasurementDates.isEmpty()) {
+                "NO LOGS"
+            } else {
+                val startIdx = (sharedBodyScrollState.value / pointSpacingPx.coerceAtLeast(1f))
+                    .roundToInt()
+                    .coerceIn(0, allMeasurementDates.lastIndex)
+                val visibleSpan = if (graphTimeframe == SharedGraphTimeframe.WEEK) 5 else 8
+                val endIdx = (startIdx + visibleSpan).coerceIn(startIdx, allMeasurementDates.lastIndex)
+                val s = allMeasurementDates[startIdx]
+                val e = allMeasurementDates[endIdx]
+                if (graphTimeframe == SharedGraphTimeframe.WEEK) {
+                    "${s.format(rangeDateFmt).uppercase(Locale.US)} – ${e.format(rangeDateFmt).uppercase(Locale.US)}"
+                } else {
+                    val mid = s.plusDays(java.time.temporal.ChronoUnit.DAYS.between(s, e) / 2)
+                    YearMonth.from(mid).format(monthTitleFmt).uppercase(Locale.US)
+                }
+            }
         }
     }
 
@@ -134,18 +164,21 @@ fun MeasurementsScreen(
         )
     }
 
-    LazyColumn(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(WinterArcColors.AppBackgroundBrush),
-        contentPadding = PaddingValues(
-            start = 16.dp,
-            end = 16.dp,
-            top = contentPadding.calculateTopPadding() + 14.dp,
-            bottom = contentPadding.calculateBottomPadding() + 24.dp
-        ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+            .background(WinterArcColors.AppBackgroundBrush)
     ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 68.dp,
+                bottom = contentPadding.calculateBottomPadding() + 24.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
         // Header with 1-tap Log Entry pill
         item {
             StaggeredEntrance(index = 0) {
@@ -218,121 +251,28 @@ fun MeasurementsScreen(
             }
         }
 
-        // 3. Body Metric Graphs Header + Week/Month Toggle & Paging
+        // 3. Body Metric Graphs Header
         item {
-            StaggeredEntrance(index = 3) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "BODY METRIC TRENDS",
-                            color = WinterArcColors.TextSecondary,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.2.sp
-                        )
-                        Surface(
-                            color = WinterArcColors.SurfaceContainer,
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, WinterArcColors.Border)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(3.dp),
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                BodyGraphTimeframe.entries.forEach { tf ->
-                                    val active = tf == graphTimeframe
-                                    Surface(
-                                        color = if (active) WinterArcColors.Primary else Color.Transparent,
-                                        shape = RoundedCornerShape(9.dp),
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(9.dp))
-                                            .clickable { graphTimeframe = tf }
-                                    ) {
-                                        Text(
-                                            text = tf.label,
-                                            color = if (active) WinterArcColors.OnPrimary else WinterArcColors.TextSecondary,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            textAlign = TextAlign.Center,
-                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    ArcCard(
-                        litVariant = LitCardVariant.DEFAULT,
-                        cornerRadius = 16.dp,
-                        contentPadding = 0.dp
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    graphAnchorDate = if (graphTimeframe == BodyGraphTimeframe.WEEK) {
-                                        graphAnchorDate.minusDays(7)
-                                    } else {
-                                        graphAnchorDate.minusMonths(1)
-                                    }
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                                    contentDescription = "Previous",
-                                    tint = WinterArcColors.TextSecondary
-                                )
-                            }
-                            Text(
-                                text = rangeLabel,
-                                color = WinterArcColors.TextPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.8.sp
-                            )
-                            IconButton(
-                                onClick = {
-                                    graphAnchorDate = if (graphTimeframe == BodyGraphTimeframe.WEEK) {
-                                        graphAnchorDate.plusDays(7)
-                                    } else {
-                                        graphAnchorDate.plusMonths(1)
-                                    }
-                                },
-                                modifier = Modifier.size(28.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                    contentDescription = "Next",
-                                    tint = WinterArcColors.TextSecondary
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            Text(
+                text = "BODY METRIC TRENDS",
+                color = WinterArcColors.TextSecondary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                letterSpacing = 1.2.sp,
+                modifier = Modifier.padding(top = 4.dp, start = 4.dp)
+            )
         }
 
-        // All 10 Dedicated Body Metric Graphs
+        // All 10 Synchronized Body Metric Graphs
         items(bodyMetricSpecs, key = { it.title }) { spec ->
             BodyMetricGraphCard(
                 spec = spec,
                 measurements = state.allMeasurements,
-                windowStart = windowStart,
-                windowEnd = windowEnd,
-                timeframe = graphTimeframe,
+                allDates = allMeasurementDates,
+                pointSpacing = pointSpacingDp,
+                scrollState = sharedBodyScrollState,
                 shortDateFmt = shortDateFmt,
-                fullDateFmt = fullDateFmt
+                tapDateFmt = tapDateFmt
             )
         }
 
@@ -422,6 +362,38 @@ fun MeasurementsScreen(
                 }
             }
         }
+    }
+
+        // Sticky Floating Date Range Selector at Top
+        StickyFloatingDateRangeBar(
+            timeframe = graphTimeframe,
+            rangeLabel = visibleRangeLabel,
+            accentColor = themeAccent,
+            onAccentColor = themeOnAccent,
+            onSelectTimeframe = { graphTimeframe = it },
+            onPrevious = {
+                scope.launch {
+                    val jumpItems = if (graphTimeframe == SharedGraphTimeframe.WEEK) 3 else 6
+                    val target = (sharedBodyScrollState.value - (jumpItems * pointSpacingPx).roundToInt()).coerceAtLeast(0)
+                    sharedBodyScrollState.animateScrollTo(target)
+                }
+            },
+            onNext = {
+                scope.launch {
+                    val jumpItems = if (graphTimeframe == SharedGraphTimeframe.WEEK) 3 else 6
+                    val target = (sharedBodyScrollState.value + (jumpItems * pointSpacingPx).roundToInt())
+                        .coerceAtMost(sharedBodyScrollState.maxValue)
+                    sharedBodyScrollState.animateScrollTo(target)
+                }
+            },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(
+                    start = 16.dp,
+                    end = 16.dp,
+                    top = contentPadding.calculateTopPadding() + 8.dp
+                )
+        )
     }
 
     if (showLogSheet) {
@@ -606,24 +578,67 @@ private fun CheckpointRoadmapCard(
     today: LocalDate
 ) {
     val formatter = remember { DateTimeFormatter.ofPattern("MMM d, yyyy", Locale.US) }
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        label = "roadmapChevron"
+    )
+
+    val achievedCount = remember(measurements) {
+        WinterArcConstants.CHECKPOINTS.count { cp ->
+            val actualNavel = measurements
+                .filter {
+                    val d = runCatching { LocalDate.parse(it.date) }.getOrNull()
+                    d != null && !d.isAfter(cp.date) && !it.isBaseline
+                }
+                .lastOrNull { it.navelWaistCm != null }
+                ?.navelWaistCm
+            actualNavel != null && actualNavel <= cp.targetNavelCm
+        }
+    }
 
     ArcCard(cornerRadius = 20.dp) {
-        Surface(
-            color = WinterArcColors.Primary,
-            shape = RoundedCornerShape(999.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { isExpanded = !isExpanded },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "CHECKPOINT ROADMAP",
-                color = WinterArcColors.OnPrimary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = WinterArcColors.Primary,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = "CHECKPOINT ROADMAP",
+                        color = WinterArcColors.OnPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "$achievedCount / ${WinterArcConstants.CHECKPOINTS.size} hit",
+                    color = WinterArcColors.TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = if (isExpanded) "Collapse" else "Expand",
+                tint = WinterArcColors.TextSecondary,
+                modifier = Modifier.rotate(chevronRotation)
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
 
-        WinterArcConstants.CHECKPOINTS.forEachIndexed { index, cp ->
+        AnimatedVisibility(visible = isExpanded) {
+            Column {
+                Spacer(modifier = Modifier.height(12.dp))
+                WinterArcConstants.CHECKPOINTS.forEachIndexed { index, cp ->
             val onOrBefore = measurements.filter {
                 val d = runCatching { LocalDate.parse(it.date) }.getOrNull()
                 d != null && !d.isAfter(cp.date) && !it.isBaseline
@@ -693,8 +708,10 @@ private fun CheckpointRoadmapCard(
                     }
                 }
             }
-            if (index < WinterArcConstants.CHECKPOINTS.lastIndex) {
-                Spacer(modifier = Modifier.height(8.dp))
+                    if (index < WinterArcConstants.CHECKPOINTS.lastIndex) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                    }
+                }
             }
         }
     }
@@ -705,6 +722,11 @@ private fun ComparisonTableCard(
     baseline: MeasurementEntity,
     latest: MeasurementEntity
 ) {
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        label = "comparisonChevron"
+    )
     data class RowSpec(val label: String, val unit: String, val baseVal: Double?, val latestVal: Double?, val lowerIsBetter: Boolean)
 
     val rows = listOf(
@@ -720,57 +742,89 @@ private fun ComparisonTableCard(
         RowSpec("Forearm", "cm", baseline.forearmCm, latest.forearmCm, false)
     )
 
+    val summaryWeight = latest.weightKg?.let { "${String.format(Locale.US, "%.1f", it)} kg" } ?: "—"
+    val summaryWaist = latest.navelWaistCm?.let { "${String.format(Locale.US, "%.1f", it)} cm" } ?: "—"
+
     ArcCard(cornerRadius = 20.dp) {
-        Surface(
-            color = WinterArcColors.Primary,
-            shape = RoundedCornerShape(999.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable { isExpanded = !isExpanded },
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "DAY 1 VS. LATEST",
-                color = WinterArcColors.OnPrimary,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.8.sp,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    color = WinterArcColors.Primary,
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = "DAY 1 VS. LATEST",
+                        color = WinterArcColors.OnPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "$summaryWeight • $summaryWaist",
+                    color = WinterArcColors.TextSecondary,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(fontFeatureSettings = "tnum")
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ExpandMore,
+                contentDescription = if (isExpanded) "Collapse" else "Expand",
+                tint = WinterArcColors.TextSecondary,
+                modifier = Modifier.rotate(chevronRotation)
             )
         }
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(modifier = Modifier.fillMaxWidth()) {
-            Text("METRIC", color = WinterArcColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
-            Text("DAY 1", color = WinterArcColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("LATEST", color = WinterArcColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            Text("DELTA", color = WinterArcColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.9f))
-        }
-        Spacer(modifier = Modifier.height(6.dp))
-        HorizontalDivider(color = WinterArcColors.Border)
 
-        rows.forEach { r ->
-            val baseVal = r.baseVal
-            val latestVal = r.latestVal
-            val delta = if (baseVal != null && latestVal != null) latestVal - baseVal else null
-            val deltaStr = when {
-                delta == null -> "—"
-                delta > 0.001 -> "+${String.format(Locale.US, "%.1f", delta)}"
-                delta < -0.001 -> String.format(Locale.US, "%.1f", delta)
-                else -> "0.0"
+        AnimatedVisibility(visible = isExpanded) {
+            Column {
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text("METRIC", color = WinterArcColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1.4f))
+                    Text("DAY 1", color = WinterArcColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("LATEST", color = WinterArcColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+                    Text("DELTA", color = WinterArcColors.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(0.9f))
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                HorizontalDivider(color = WinterArcColors.Border)
+
+                rows.forEach { r ->
+                    val baseVal = r.baseVal
+                    val latestVal = r.latestVal
+                    val delta = if (baseVal != null && latestVal != null) latestVal - baseVal else null
+                    val deltaStr = when {
+                        delta == null -> "—"
+                        delta > 0.001 -> "+${String.format(Locale.US, "%.1f", delta)}"
+                        delta < -0.001 -> String.format(Locale.US, "%.1f", delta)
+                        else -> "0.0"
+                    }
+                    val deltaColor = when {
+                        delta == null || abs(delta) < 0.05 -> WinterArcColors.TextMuted
+                        (r.lowerIsBetter && delta < 0) || (!r.lowerIsBetter && delta > 0) -> Color(0xFF22C55E)
+                        else -> Color(0xFFF87171)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(r.label, color = WinterArcColors.TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1.4f))
+                        Text(baseVal?.let { "$it ${r.unit}" } ?: "—", color = WinterArcColors.TextSecondary, fontSize = 12.sp, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.weight(1f))
+                        Text(latestVal?.let { "$it ${r.unit}" } ?: "—", color = WinterArcColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.weight(1f))
+                        Text(deltaStr, color = deltaColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.weight(0.9f))
+                    }
+                    HorizontalDivider(color = WinterArcColors.Border.copy(alpha = 0.45f))
+                }
             }
-            val deltaColor = when {
-                delta == null || kotlin.math.abs(delta) < 0.05 -> WinterArcColors.TextMuted
-                (r.lowerIsBetter && delta < 0) || (!r.lowerIsBetter && delta > 0) -> Color(0xFF22C55E)
-                else -> Color(0xFFF87171)
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(r.label, color = WinterArcColors.TextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1.4f))
-                Text(baseVal?.let { "$it ${r.unit}" } ?: "—", color = WinterArcColors.TextSecondary, fontSize = 12.sp, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.weight(1f))
-                Text(latestVal?.let { "$it ${r.unit}" } ?: "—", color = WinterArcColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.weight(1f))
-                Text(deltaStr, color = deltaColor, fontSize = 12.sp, fontWeight = FontWeight.Bold, style = TextStyle(fontFeatureSettings = "tnum"), modifier = Modifier.weight(0.9f))
-            }
-            HorizontalDivider(color = WinterArcColors.Border.copy(alpha = 0.45f))
         }
     }
 }
@@ -838,11 +892,6 @@ private fun MeasurementField(
 }
 
 
-private enum class BodyGraphTimeframe(val label: String) {
-    WEEK("Week"),
-    MONTH("Month")
-}
-
 private data class BodyMetricGraphSpec(
     val title: String,
     val unit: String,
@@ -853,31 +902,36 @@ private data class BodyMetricGraphSpec(
 private fun BodyMetricGraphCard(
     spec: BodyMetricGraphSpec,
     measurements: List<MeasurementEntity>,
-    windowStart: LocalDate,
-    windowEnd: LocalDate,
-    timeframe: BodyGraphTimeframe,
+    allDates: List<LocalDate>,
+    pointSpacing: androidx.compose.ui.unit.Dp,
+    scrollState: ScrollState,
     shortDateFmt: DateTimeFormatter,
-    fullDateFmt: DateTimeFormatter
+    tapDateFmt: DateTimeFormatter
 ) {
-    val allPoints = remember(measurements, spec.title) {
-        measurements.mapNotNull { m ->
-            val value = spec.extractor(m) ?: return@mapNotNull null
-            val date = runCatching { LocalDate.parse(m.date) }.getOrNull() ?: return@mapNotNull null
-            date to value
-        }.sortedBy { it.first }
-    }
-    val visiblePoints = remember(allPoints, windowStart, windowEnd, timeframe) {
-        val inWindow = allPoints.filter { !it.first.isBefore(windowStart) && !it.first.isAfter(windowEnd) }
-        if (inWindow.isNotEmpty()) {
-            inWindow
-        } else {
-            allPoints.filter { !it.first.isAfter(windowEnd) }
-                .takeLast(if (timeframe == BodyGraphTimeframe.WEEK) 7 else 15)
+    val valueByDate = remember(measurements, spec.title) {
+        val map = linkedMapOf<LocalDate, Double>()
+        measurements.sortedBy { it.date }.forEach { m ->
+            val value = spec.extractor(m) ?: return@forEach
+            val date = runCatching { LocalDate.parse(m.date) }.getOrNull() ?: return@forEach
+            map[date] = value
         }
+        map
+    }
+    val nonNullPoints = remember(valueByDate) {
+        valueByDate.entries.map { it.key to it.value }
     }
 
-    var tooltip by remember(timeframe, windowStart, spec.title) { mutableStateOf<ChartTooltipData?>(null) }
-    val latestVal = allPoints.lastOrNull()?.second
+    var selectedReadout by remember(spec.title) { mutableStateOf<HeaderReadout?>(null) }
+    val latestVal = nonNullPoints.lastOrNull()?.second
+    val latestDeltaStr = remember(nonNullPoints) {
+        if (nonNullPoints.size >= 2) {
+            val diff = nonNullPoints.last().second - nonNullPoints[nonNullPoints.lastIndex - 1].second
+            val sign = if (diff >= 0) "+" else ""
+            "$sign${String.format(Locale.US, "%.1f", diff)} ${spec.unit} vs prev"
+        } else {
+            "Latest logged"
+        }
+    }
 
     ArcCard(cornerRadius = 20.dp) {
         Row(
@@ -889,135 +943,135 @@ private fun BodyMetricGraphCard(
                 text = spec.title,
                 color = WinterArcColors.TextPrimary,
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp
+                fontSize = 15.sp,
+                modifier = Modifier.weight(1f)
             )
-            Text(
-                text = latestVal?.let { "${String.format(Locale.US, "%.1f", it)} ${spec.unit}" } ?: "—",
-                color = WinterArcColors.Primary,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
-                style = TextStyle(fontFeatureSettings = "tnum")
+            GraphHeaderReadout(
+                readout = selectedReadout,
+                defaultPrimary = latestVal?.let { "${String.format(Locale.US, "%.1f", it)} ${spec.unit}" } ?: "—",
+                defaultSecondary = if (latestVal != null) latestDeltaStr else "No logs",
+                defaultColor = WinterArcColors.Primary
             )
         }
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (visiblePoints.isEmpty()) {
+        if (nonNullPoints.isEmpty() || allDates.isEmpty()) {
             Text("No logs for ${spec.title.lowercase(Locale.US)} yet", color = WinterArcColors.TextMuted, fontSize = 12.sp)
         } else {
-            val scrollState = rememberScrollState()
-            LaunchedEffect(visiblePoints.size) {
-                scrollState.scrollTo(scrollState.maxValue)
-            }
-            val pointSpacing = 54.dp
-            val totalWidth = maxOf(280.dp, pointSpacing * (visiblePoints.size - 1).coerceAtLeast(1) + 40.dp)
+            val totalWidth = maxOf(320.dp, pointSpacing * (allDates.size - 1).coerceAtLeast(1) + 40.dp)
 
-            Box(modifier = Modifier.fillMaxWidth()) {
-                Column(
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(scrollState)
+            ) {
+                val values = nonNullPoints.map { it.second }
+                val minVal = (values.minOrNull() ?: 0.0).toFloat() - 0.8f
+                val maxVal = (values.maxOrNull() ?: 10.0).toFloat() + 0.8f
+                val range = (maxVal - minVal).coerceAtLeast(1f)
+
+                Canvas(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(scrollState)
-                ) {
-                    val values = visiblePoints.map { it.second }
-                    val minVal = (values.minOrNull() ?: 0.0).toFloat() - 0.8f
-                    val maxVal = (values.maxOrNull() ?: 10.0).toFloat() + 0.8f
-                    val range = (maxVal - minVal).coerceAtLeast(1f)
-
-                    Canvas(
-                        modifier = Modifier
-                            .width(totalWidth)
-                            .height(110.dp)
-                            .pointerInput(visiblePoints) {
-                                detectTapGestures { tapOffset ->
-                                    val padH = 20.dp.toPx()
-                                    val w = size.width - padH * 2
-                                    val count = visiblePoints.size
-                                    val stepX = if (count > 1) w / (count - 1) else 0f
-                                    val nearestIdx = visiblePoints.indices.minByOrNull { idx ->
-                                        val x = if (count > 1) padH + idx * stepX else size.width / 2f
-                                        abs(x - tapOffset.x)
-                                    }
-                                    if (nearestIdx != null) {
-                                        val pt = visiblePoints[nearestIdx]
-                                        val x = if (count > 1) padH + nearestIdx * stepX else size.width / 2f
-                                        if (abs(x - tapOffset.x) <= 32.dp.toPx()) {
-                                            val globalIdx = allPoints.indexOfFirst { it.first == pt.first && it.second == pt.second }
-                                            val prev = if (globalIdx > 0) allPoints[globalIdx - 1].second else null
-                                            val deltaStr = prev?.let {
-                                                val diff = pt.second - it
-                                                val sign = if (diff >= 0) "+" else ""
-                                                "$sign${String.format(Locale.US, "%.1f", diff)} ${spec.unit} vs prev"
-                                            } ?: "First logged entry"
-                                            tooltip = ChartTooltipData(
-                                                dateText = pt.first.format(fullDateFmt),
-                                                valueText = "${String.format(Locale.US, "%.1f", pt.second)} ${spec.unit}",
-                                                contextText = deltaStr,
-                                                accentColor = WinterArcColors.Primary
-                                            )
-                                        } else {
-                                            tooltip = null
-                                        }
+                        .width(totalWidth)
+                        .height(108.dp)
+                        .pointerInput(allDates, valueByDate) {
+                            detectTapGestures { tapOffset ->
+                                val padH = 20.dp.toPx()
+                                val w = size.width - padH * 2
+                                val count = allDates.size
+                                val stepX = if (count > 1) w / (count - 1) else 0f
+                                val validIndices = allDates.indices.filter { valueByDate[allDates[it]] != null }
+                                val nearestIdx = validIndices.minByOrNull { idx ->
+                                    val x = if (count > 1) padH + idx * stepX else size.width / 2f
+                                    abs(x - tapOffset.x)
+                                }
+                                if (nearestIdx != null) {
+                                    val tappedDate = allDates[nearestIdx]
+                                    val tappedVal = valueByDate[tappedDate]!!
+                                    val x = if (count > 1) padH + nearestIdx * stepX else size.width / 2f
+                                    if (abs(x - tapOffset.x) <= 32.dp.toPx()) {
+                                        val globalIdx = nonNullPoints.indexOfFirst { it.first == tappedDate }
+                                        val prev = if (globalIdx > 0) nonNullPoints[globalIdx - 1].second else null
+                                        val deltaStr = prev?.let {
+                                            val diff = tappedVal - it
+                                            val sign = if (diff >= 0) "+" else ""
+                                            "$sign${String.format(Locale.US, "%.1f", diff)} ${spec.unit} vs prev"
+                                        } ?: "First entry"
+                                        val nextReadout = HeaderReadout(
+                                            id = tappedDate.toString(),
+                                            primaryText = "${tappedDate.format(tapDateFmt)} · ${String.format(Locale.US, "%.1f", tappedVal)} ${spec.unit}",
+                                            secondaryText = deltaStr,
+                                            secondaryColor = WinterArcColors.Primary
+                                        )
+                                        selectedReadout = if (selectedReadout?.id == nextReadout.id) null else nextReadout
+                                    } else {
+                                        selectedReadout = null
                                     }
                                 }
                             }
-                    ) {
-                        val padH = 20.dp.toPx()
-                        val w = size.width - padH * 2
-                        val h = size.height - 16.dp.toPx()
-                        val topOffset = 8.dp.toPx()
-
-                        fun yFor(v: Double): Float {
-                            return topOffset + h - (((v.toFloat() - minVal) / range) * h)
                         }
+                ) {
+                    val padH = 20.dp.toPx()
+                    val w = size.width - padH * 2
+                    val h = size.height - 16.dp.toPx()
+                    val topOffset = 8.dp.toPx()
 
-                        val count = visiblePoints.size
-                        val stepX = if (count > 1) w / (count - 1) else 0f
-                        val path = Path()
-
-                        visiblePoints.forEachIndexed { idx, (_, value) ->
-                            val x = if (count > 1) padH + idx * stepX else size.width / 2f
-                            val y = yFor(value)
-                            if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                            drawCircle(
-                                color = WinterArcColors.Primary,
-                                radius = 4.5.dp.toPx(),
-                                center = Offset(x, y)
-                            )
-                        }
-
-                        if (count > 1) {
-                            drawPath(
-                                path = path,
-                                color = WinterArcColors.Primary,
-                                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-                            )
-                        }
+                    fun yFor(v: Double): Float {
+                        return topOffset + h - (((v.toFloat() - minVal) / range) * h)
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .width(totalWidth)
-                            .padding(horizontal = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        visiblePoints.forEach { (date, _) ->
-                            Text(
-                                text = date.format(shortDateFmt),
-                                color = WinterArcColors.TextMuted,
-                                fontSize = 9.sp,
-                                maxLines = 1,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.width(38.dp)
-                            )
+                    val count = allDates.size
+                    val stepX = if (count > 1) w / (count - 1) else 0f
+                    val path = Path()
+                    var started = false
+
+                    allDates.forEachIndexed { idx, date ->
+                        val v = valueByDate[date] ?: return@forEachIndexed
+                        val x = if (count > 1) padH + idx * stepX else size.width / 2f
+                        val y = yFor(v)
+                        if (!started) {
+                            path.moveTo(x, y)
+                            started = true
+                        } else {
+                            path.lineTo(x, y)
                         }
+                        val isSelected = date.toString() == selectedReadout?.id
+                        drawCircle(
+                            color = if (isSelected) Color.White else WinterArcColors.Primary,
+                            radius = if (isSelected) 6.dp.toPx() else 4.5.dp.toPx(),
+                            center = Offset(x, y)
+                        )
+                    }
+
+                    if (nonNullPoints.size > 1) {
+                        drawPath(
+                            path = path,
+                            color = WinterArcColors.Primary,
+                            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
+                        )
                     }
                 }
 
-                ChartTooltipCard(
-                    tooltip = tooltip,
-                    onDismiss = { tooltip = null },
-                    modifier = Modifier.align(Alignment.TopCenter)
-                )
+                Row(
+                    modifier = Modifier
+                        .width(totalWidth)
+                        .padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    allDates.forEach { date ->
+                        val isSelected = date.toString() == selectedReadout?.id
+                        Text(
+                            text = date.format(shortDateFmt),
+                            color = if (isSelected) WinterArcColors.TextPrimary else WinterArcColors.TextMuted,
+                            fontSize = 9.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.width(38.dp)
+                        )
+                    }
+                }
             }
         }
     }

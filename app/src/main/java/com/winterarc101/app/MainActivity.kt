@@ -48,6 +48,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -148,7 +150,9 @@ private fun WinterArcRoot(viewModel: MainViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by remember { mutableStateOf(WinterArcTab.TODAY) }
     var activeGoalOverlay by remember { mutableStateOf<Pair<GoalDetailType, Rect>?>(null) }
+    var overlaySessionId by remember { mutableIntStateOf(0) }
     var isClosingOverlay by remember { mutableStateOf(false) }
+    val goalCardBounds = remember { mutableStateMapOf<GoalDetailType, Rect>() }
     var showSplash by remember { mutableStateOf(true) }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -250,6 +254,7 @@ private fun WinterArcRoot(viewModel: MainViewModel = viewModel()) {
                         viewModel = viewModel,
                         contentPadding = innerPadding,
                         hiddenGoalCard = activeGoalOverlay?.first,
+                        sharedCardBounds = goalCardBounds,
                         onOpenGoalDetail = { type, bounds ->
                             val fallbackRect = Rect(
                                 left = rootWidthPx * 0.1f,
@@ -258,7 +263,8 @@ private fun WinterArcRoot(viewModel: MainViewModel = viewModel()) {
                                 bottom = rootHeightPx * 0.65f
                             )
                             isClosingOverlay = false
-                            activeGoalOverlay = type to (bounds ?: fallbackRect)
+                            overlaySessionId++
+                            activeGoalOverlay = type to (bounds ?: goalCardBounds[type] ?: fallbackRect)
                         }
                     )
                     WinterArcTab.ANALYTICS -> AnalyticsScreen(state, viewModel, innerPadding)
@@ -270,7 +276,14 @@ private fun WinterArcRoot(viewModel: MainViewModel = viewModel()) {
 
         val overlay = activeGoalOverlay
         if (overlay != null) {
+            val fallbackRect = Rect(
+                left = rootWidthPx * 0.1f,
+                top = rootHeightPx * 0.35f,
+                right = rootWidthPx * 0.9f,
+                bottom = rootHeightPx * 0.65f
+            )
             GoalDetailTransitionOverlay(
+                sessionKey = overlaySessionId,
                 goalType = overlay.first,
                 sourceBounds = overlay.second,
                 rootWidthPx = rootWidthPx,
@@ -285,6 +298,9 @@ private fun WinterArcRoot(viewModel: MainViewModel = viewModel()) {
                     goalType = overlay.first,
                     state = state,
                     viewModel = viewModel,
+                    onActiveGoalChanged = { newGoal ->
+                        activeGoalOverlay = newGoal to (goalCardBounds[newGoal] ?: fallbackRect)
+                    },
                     onBack = { isClosingOverlay = true }
                 )
             }
@@ -324,6 +340,7 @@ private fun WinterArcRoot(viewModel: MainViewModel = viewModel()) {
 
 @Composable
 private fun GoalDetailTransitionOverlay(
+    sessionKey: Int,
     goalType: GoalDetailType,
     sourceBounds: Rect,
     rootWidthPx: Float,
@@ -333,12 +350,12 @@ private fun GoalDetailTransitionOverlay(
     detailContent: @Composable () -> Unit
 ) {
     val density = LocalDensity.current
-    val centerAnim = remember(goalType) { Animatable(0f) }
-    val flipAnim = remember(goalType) { Animatable(0f) }
-    val expandAnim = remember(goalType) { Animatable(0f) }
-    val contentReveal = remember(goalType) { Animatable(0f) }
+    val centerAnim = remember(sessionKey) { Animatable(0f) }
+    val flipAnim = remember(sessionKey) { Animatable(0f) }
+    val expandAnim = remember(sessionKey) { Animatable(0f) }
+    val contentReveal = remember(sessionKey) { Animatable(0f) }
 
-    LaunchedEffect(goalType) {
+    LaunchedEffect(sessionKey) {
         // Phase 1: Lift to screen center + 3D Y-axis flip (0 -> 180 deg)
         val centerJob = launch {
             centerAnim.animateTo(1f, tween(durationMillis = 450, easing = FastOutSlowInEasing))

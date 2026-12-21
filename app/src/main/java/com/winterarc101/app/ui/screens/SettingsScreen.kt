@@ -53,7 +53,10 @@ import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
@@ -195,21 +198,37 @@ fun SettingsScreen(
         }
     }
 
-    var showNotificationSettings by remember { mutableStateOf(false) }
+    var activeSubPage by remember { mutableStateOf("MAIN") }
     var viewingJsonText by remember { mutableStateOf<String?>(null) }
-    var pendingGoalAction by remember { mutableStateOf<PendingGoalAction?>(null) }
-    var editingCustomGoal by remember { mutableStateOf<CustomGoalEntity?>(null) }
-    var showCustomGoalEditor by remember { mutableStateOf(false) }
-    var showWidgetCustomizer by remember { mutableStateOf(false) }
 
-    if (showNotificationSettings) {
-        NotificationSettingsScreen(
-            settings = settings,
-            contentPadding = contentPadding,
-            onUpdateSettings = { viewModel.updateSettings(it) },
-            onBack = { showNotificationSettings = false }
-        )
-        return
+    when (activeSubPage) {
+        "GOALS" -> {
+            GoalSettingsScreen(
+                state = state,
+                viewModel = viewModel,
+                contentPadding = contentPadding,
+                onBack = { activeSubPage = "MAIN" }
+            )
+            return
+        }
+        "WIDGET" -> {
+            WidgetSettingsScreen(
+                state = state,
+                viewModel = viewModel,
+                contentPadding = contentPadding,
+                onBack = { activeSubPage = "MAIN" }
+            )
+            return
+        }
+        "NOTIFICATIONS" -> {
+            NotificationSettingsScreen(
+                settings = settings,
+                contentPadding = contentPadding,
+                onUpdateSettings = { viewModel.updateSettings(it) },
+                onBack = { activeSubPage = "MAIN" }
+            )
+            return
+        }
     }
 
     LazyColumn(
@@ -298,6 +317,38 @@ fun SettingsScreen(
             }
         }
 
+        // Grouped Settings Card: Goals, Widget, & Notification Settings (above Health Connect)
+        item {
+            ArcCard(contentPadding = 0.dp) {
+                SettingsNavRow(
+                    icon = Icons.Rounded.Flag,
+                    title = "Goals",
+                    subtitle = "Daily targets, exam mode, and custom goals",
+                    onClick = { activeSubPage = "GOALS" }
+                )
+                HorizontalDivider(
+                    color = WinterArcColors.Border.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                SettingsNavRow(
+                    icon = Icons.Rounded.Widgets,
+                    title = "Widget",
+                    subtitle = "Home screen widget metrics and appearance",
+                    onClick = { activeSubPage = "WIDGET" }
+                )
+                HorizontalDivider(
+                    color = WinterArcColors.Border.copy(alpha = 0.55f),
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+                SettingsNavRow(
+                    icon = Icons.Rounded.Notifications,
+                    title = "Notification Settings",
+                    subtitle = "Reminders, check-ins, and medication alerts",
+                    onClick = { activeSubPage = "NOTIFICATIONS" }
+                )
+            }
+        }
+
         // Connect Health Connect Card
         item {
             HealthConnectSettingsCard(
@@ -328,225 +379,6 @@ fun SettingsScreen(
             )
         }
 
-        // Notification Settings Navigation Row
-        item {
-            ArcCard(
-                modifier = Modifier.clickable { showNotificationSettings = true }
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Notifications,
-                            contentDescription = null,
-                            tint = WinterArcColors.IceBlue
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column {
-                            Text(
-                                text = "Notification Settings",
-                                color = WinterArcColors.TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 15.sp
-                            )
-                            Text(
-                                text = "Reminders, check-ins, and medication alerts",
-                                color = WinterArcColors.TextMuted,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = "Open Notification Settings",
-                        tint = WinterArcColors.TextSecondary
-                    )
-                }
-            }
-        }
-
-        // Manage Goals & Tasks (Settings-only, with confirmation)
-        item {
-            ArcCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Flag,
-                            contentDescription = null,
-                            tint = WinterArcColors.IceBlue
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Goals & Tasks",
-                                color = WinterArcColors.TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "Add, edit, or remove custom goals",
-                                color = WinterArcColors.TextMuted,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = { pendingGoalAction = PendingGoalAction.Add },
-                        shape = RoundedCornerShape(999.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF5BA4FF),
-                            contentColor = Color(0xFF001C3A)
-                        )
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = null)
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Add", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                }
-
-                if (state.customGoals.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        state.customGoals.forEach { goal ->
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = Color(0xFF0F1930),
-                                border = BorderStroke(1.dp, Color(0xFF243558))
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = goal.title,
-                                            color = WinterArcColors.TextPrimary,
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 14.sp
-                                        )
-                                        val freqLabel = when (goal.frequency) {
-                                            "DAILY" -> "Daily"
-                                            "WEEKLY" -> "Weekly"
-                                            "MONTHLY" -> "Monthly"
-                                            else -> "Custom days"
-                                        }
-                                        val typeLabel = when (goal.goalType) {
-                                            "COUNTDOWN" -> "Countdown"
-                                            "COUNTUP" -> "Countup"
-                                            "COUNTER" -> "Counter"
-                                            else -> "Task"
-                                        }
-                                        val prioLabel = if (goal.priority == "MANDATORY") "Mandatory" else "Optional"
-                                        Text(
-                                            text = "$freqLabel • $typeLabel • $prioLabel",
-                                            color = if (goal.priority == "MANDATORY") Color(0xFF5BA4FF) else WinterArcColors.TextMuted,
-                                            fontSize = 11.sp
-                                        )
-                                    }
-                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        TextButton(
-                                            onClick = { pendingGoalAction = PendingGoalAction.Edit(goal) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Edit,
-                                                contentDescription = "Edit goal",
-                                                tint = Color(0xFF5BA4FF)
-                                            )
-                                        }
-                                        TextButton(
-                                            onClick = { pendingGoalAction = PendingGoalAction.Delete(goal) },
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = "Delete goal",
-                                                tint = Color(0xFFF87171)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                } else {
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Text(
-                        text = "No custom goals yet. Core 4 goals stay locked for consistency.",
-                        color = WinterArcColors.TextMuted,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-        }
-
-        // Widget Customization (compact launcher card -> opens popup with preview)
-        item {
-            val activeWidgetGoals = settings.widgetGoalKeys
-                .split(",")
-                .map { it.trim() }
-                .filter { it.isNotEmpty() }
-                .size
-                .coerceAtLeast(1)
-            ArcCard {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Widgets,
-                            contentDescription = null,
-                            tint = WinterArcColors.IceBlue
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Column {
-                            Text(
-                                text = "Home Screen Widget",
-                                color = WinterArcColors.TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 16.sp
-                            )
-                            Text(
-                                text = "$activeWidgetGoals goals • ${settings.widgetBorderWidthDp}dp border",
-                                color = WinterArcColors.TextMuted,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                    Button(
-                        onClick = { showWidgetCustomizer = true },
-                        shape = RoundedCornerShape(999.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF5BA4FF),
-                            contentColor = Color(0xFF001C3A)
-                        )
-                    ) {
-                        Text("Customize", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                    }
-                }
-            }
-        }
-
         // JSON Backup / Restore
         item {
             ArcCard {
@@ -555,11 +387,6 @@ fun SettingsScreen(
                     color = WinterArcColors.TextPrimary,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp
-                )
-                Text(
-                    text = "100% offline. Export or restore all daily logs, measurements, and settings.",
-                    color = WinterArcColors.TextMuted,
-                    fontSize = 12.sp
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
@@ -689,95 +516,6 @@ fun SettingsScreen(
             }
         )
     }
-
-    if (pendingGoalAction != null) {
-        val action = pendingGoalAction!!
-        val (title, body, confirmText) = when (action) {
-            PendingGoalAction.Add -> Triple(
-                "Add a New Goal?",
-                "Are you sure you want to add a new goal? Keeping your plan focused helps protect consistency.",
-                "Continue"
-            )
-            is PendingGoalAction.Edit -> Triple(
-                "Modify \"${action.goal.title}\"?",
-                "Are you sure you really want to edit this goal? Changing targets mid-arc affects your daily score.",
-                "Edit Goal"
-            )
-            is PendingGoalAction.Delete -> Triple(
-                "Remove \"${action.goal.title}\"?",
-                "Are you sure you want to permanently remove this goal and its logs?",
-                "Remove"
-            )
-        }
-        AlertDialog(
-            onDismissRequest = { pendingGoalAction = null },
-            containerColor = Color(0xFF0D1730),
-            titleContentColor = WinterArcColors.TextPrimary,
-            textContentColor = WinterArcColors.TextSecondary,
-            title = { Text(title, fontWeight = FontWeight.Bold) },
-            text = { Text(body, fontSize = 13.sp) },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        when (action) {
-                            PendingGoalAction.Add -> {
-                                editingCustomGoal = null
-                                showCustomGoalEditor = true
-                            }
-                            is PendingGoalAction.Edit -> {
-                                editingCustomGoal = action.goal
-                                showCustomGoalEditor = true
-                            }
-                            is PendingGoalAction.Delete -> {
-                                viewModel.deleteCustomGoal(action.goal.id)
-                            }
-                        }
-                        pendingGoalAction = null
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (action is PendingGoalAction.Delete) Color(0xFFF87171) else Color(0xFF5BA4FF),
-                        contentColor = Color(0xFF001C3A)
-                    )
-                ) {
-                    Text(confirmText, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { pendingGoalAction = null }) {
-                    Text("Cancel", color = WinterArcColors.TextMuted)
-                }
-            }
-        )
-    }
-
-    if (showCustomGoalEditor) {
-        CustomGoalEditorDialog(
-            initialGoal = editingCustomGoal,
-            onDismiss = {
-                showCustomGoalEditor = false
-                editingCustomGoal = null
-            },
-            onSave = { goal ->
-                viewModel.upsertCustomGoal(goal)
-                showCustomGoalEditor = false
-                editingCustomGoal = null
-            }
-        )
-    }
-
-    if (showWidgetCustomizer) {
-        WidgetCustomizationDialog(
-            initialSettings = settings,
-            customGoals = state.customGoals,
-            dayNumber = state.currentDayNumber,
-            streakDays = state.streakDays,
-            onDismiss = { showWidgetCustomizer = false },
-            onApply = { updated ->
-                viewModel.updateSettings(updated)
-                showWidgetCustomizer = false
-            }
-        )
-    }
 }
 
 @Composable
@@ -897,21 +635,7 @@ private fun HealthConnectSettingsCard(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "Auto-syncs Steps, Calories, Protein, Sleep, and Workouts (e.g. Google Fit / HealthifyMe / Lyfta). Last synced: $lastSyncLabel",
-            color = WinterArcColors.TextMuted,
-            fontSize = 12.sp
-        )
-        if (lastSyncDebug.isNotBlank()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = lastSyncDebug,
-                color = WinterArcColors.TextSecondary,
-                fontSize = 11.sp
-            )
-        }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -970,12 +694,74 @@ private fun HealthConnectSettingsCard(
                 }
             }
         }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Last synced: $lastSyncLabel",
+            color = WinterArcColors.TextMuted,
+            fontSize = 12.sp
+        )
+        if (lastSyncDebug.isNotBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = lastSyncDebug,
+                color = WinterArcColors.TextSecondary,
+                fontSize = 11.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsNavRow(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = WinterArcColors.IceBlue
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = WinterArcColors.TextPrimary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp
+                )
+                Text(
+                    text = subtitle,
+                    color = WinterArcColors.TextMuted,
+                    fontSize = 12.sp
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = "Open $title",
+            tint = WinterArcColors.TextSecondary
+        )
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun CustomGoalEditorDialog(
+internal fun CustomGoalEditorDialog(
     initialGoal: CustomGoalEntity?,
     onDismiss: () -> Unit,
     onSave: (CustomGoalEntity) -> Unit
@@ -1461,7 +1247,7 @@ private fun CustomGoalEditorDialog(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun WidgetCustomizationDialog(
+internal fun WidgetCustomizationDialog(
     initialSettings: com.winterarc101.app.data.local.entity.AppSettingsEntity,
     customGoals: List<CustomGoalEntity>,
     dayNumber: Int,
@@ -1839,7 +1625,7 @@ private fun WidgetCustomizationDialog(
 }
 
 @Composable
-private fun WidgetLivePreviewBox(
+internal fun WidgetLivePreviewBox(
     previewSize: String,
     selectedKeys: List<String>,
     allOptions: List<Pair<String, String>>,
