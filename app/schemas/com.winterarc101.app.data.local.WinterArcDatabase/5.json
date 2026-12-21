@@ -1,0 +1,343 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 5,
+    "identityHash": "0d32476fe3e28541dca57001a3f86008",
+    "entities": [
+      {
+        "tableName": "daily_logs",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`date` TEXT NOT NULL, `calories` INTEGER NOT NULL, `proteinGrams` INTEGER NOT NULL, `steps` INTEGER NOT NULL, `sleepHours` REAL NOT NULL, `bedtime` TEXT NOT NULL, `wakeTime` TEXT NOT NULL, `cableCrunchesDone` INTEGER NOT NULL, `hangingLegRaisesDone` INTEGER NOT NULL, `declineCrunchesDone` INTEGER NOT NULL, `isExamMode` INTEGER NOT NULL, `caloriesManualOverride` INTEGER NOT NULL, `proteinManualOverride` INTEGER NOT NULL, `stepsManualOverride` INTEGER NOT NULL, `sleepManualOverride` INTEGER NOT NULL, `syncedWorkoutsSummary` TEXT NOT NULL, `syncedWorkoutMinutes` INTEGER NOT NULL, `syncedWorkoutCount` INTEGER NOT NULL, `updatedAtEpochMillis` INTEGER NOT NULL, PRIMARY KEY(`date`))",
+        "fields": [
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calories",
+            "columnName": "calories",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "proteinGrams",
+            "columnName": "proteinGrams",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "steps",
+            "columnName": "steps",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sleepHours",
+            "columnName": "sleepHours",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bedtime",
+            "columnName": "bedtime",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wakeTime",
+            "columnName": "wakeTime",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cableCrunchesDone",
+            "columnName": "cableCrunchesDone",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hangingLegRaisesDone",
+            "columnName": "hangingLegRaisesDone",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "declineCrunchesDone",
+            "columnName": "declineCrunchesDone",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isExamMode",
+            "columnName": "isExamMode",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "caloriesManualOverride",
+            "columnName": "caloriesManualOverride",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "proteinManualOverride",
+            "columnName": "proteinManualOverride",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stepsManualOverride",
+            "columnName": "stepsManualOverride",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sleepManualOverride",
+            "columnName": "sleepManualOverride",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncedWorkoutsSummary",
+            "columnName": "syncedWorkoutsSummary",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncedWorkoutMinutes",
+            "columnName": "syncedWorkoutMinutes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "syncedWorkoutCount",
+            "columnName": "syncedWorkoutCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtEpochMillis",
+            "columnName": "updatedAtEpochMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "date"
+          ]
+        }
+      },
+      {
+        "tableName": "measurements",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` TEXT NOT NULL, `isBaseline` INTEGER NOT NULL, `isFastedMorning` INTEGER NOT NULL, `weightKg` REAL NOT NULL, `navelWaistCm` REAL NOT NULL, `naturalWaistCm` REAL NOT NULL, `hipsCm` REAL NOT NULL, `shouldersCm` REAL NOT NULL, `chestCm` REAL NOT NULL, `neckCm` REAL NOT NULL, `thighCm` REAL NOT NULL, `bicepCm` REAL NOT NULL, `forearmCm` REAL NOT NULL, `createdAtEpochMillis` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "date",
+            "columnName": "date",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isBaseline",
+            "columnName": "isBaseline",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isFastedMorning",
+            "columnName": "isFastedMorning",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "weightKg",
+            "columnName": "weightKg",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "navelWaistCm",
+            "columnName": "navelWaistCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "naturalWaistCm",
+            "columnName": "naturalWaistCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hipsCm",
+            "columnName": "hipsCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "shouldersCm",
+            "columnName": "shouldersCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "chestCm",
+            "columnName": "chestCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "neckCm",
+            "columnName": "neckCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "thighCm",
+            "columnName": "thighCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bicepCm",
+            "columnName": "bicepCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "forearmCm",
+            "columnName": "forearmCm",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "createdAtEpochMillis",
+            "columnName": "createdAtEpochMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "app_settings",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `examModeEnabled` INTEGER NOT NULL, `eveningReminderEnabled` INTEGER NOT NULL, `eveningReminderHour` INTEGER NOT NULL, `eveningReminderMinute` INTEGER NOT NULL, `preBedReminderEnabled` INTEGER NOT NULL, `preBedReminderHour` INTEGER NOT NULL, `preBedReminderMinute` INTEGER NOT NULL, `sundayWeighInEnabled` INTEGER NOT NULL, `sundayWeighInHour` INTEGER NOT NULL, `sundayWeighInMinute` INTEGER NOT NULL, `checkpointAlertsEnabled` INTEGER NOT NULL, `healthConnectAutoSyncEnabled` INTEGER NOT NULL, `healthConnectLastSyncMillis` INTEGER NOT NULL, `healthConnectLastSyncDebug` TEXT NOT NULL, PRIMARY KEY(`id`))",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "examModeEnabled",
+            "columnName": "examModeEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eveningReminderEnabled",
+            "columnName": "eveningReminderEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eveningReminderHour",
+            "columnName": "eveningReminderHour",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "eveningReminderMinute",
+            "columnName": "eveningReminderMinute",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "preBedReminderEnabled",
+            "columnName": "preBedReminderEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "preBedReminderHour",
+            "columnName": "preBedReminderHour",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "preBedReminderMinute",
+            "columnName": "preBedReminderMinute",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sundayWeighInEnabled",
+            "columnName": "sundayWeighInEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sundayWeighInHour",
+            "columnName": "sundayWeighInHour",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sundayWeighInMinute",
+            "columnName": "sundayWeighInMinute",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "checkpointAlertsEnabled",
+            "columnName": "checkpointAlertsEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "healthConnectAutoSyncEnabled",
+            "columnName": "healthConnectAutoSyncEnabled",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "healthConnectLastSyncMillis",
+            "columnName": "healthConnectLastSyncMillis",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "healthConnectLastSyncDebug",
+            "columnName": "healthConnectLastSyncDebug",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '0d32476fe3e28541dca57001a3f86008')"
+    ]
+  }
+}

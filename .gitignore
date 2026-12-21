@@ -1,0 +1,21 @@
+# Gradle & Build Outputs
+.gradle/
+build/
+app/build/
+.kotlin/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# IDE & Local Config
+.idea/
+*.iml
+local.properties
+.DS_Store
+Thumbs.db
+
+# Signing & Secrets
+*.jks
+*.keystore
+API KEY.md
